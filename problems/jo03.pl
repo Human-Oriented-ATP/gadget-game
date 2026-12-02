@@ -20,6 +20,6 @@ c(A, L, E, K) :- c(A, L, E, N), r(N, K).
 bl(half(X), X).
 
 % Combining convergence for the same N
-c(C, L, E1, N) :- c(A, LA, E2, K), c(B, LB, E2, K), b(C, A, B), b(LC, LA, LB), bl(E2, E1).
+c(C, LC, E1, N) :- c(A, LA, E2, K), c(B, LB, E2, K), b(C, A, B), b(LC, LA, LB), bl(E2, E1).
 
 :- c(5, 6, 7, N).

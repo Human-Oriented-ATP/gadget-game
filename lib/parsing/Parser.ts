@@ -68,9 +68,14 @@ export class PrologParser extends CstParser {
     })
 
     problem = this.RULE("problem", () => {
-        this.MANY_SEP({
-            SEP: NewLine,
-            DEF: () => { this.SUBRULE(this.statement, { LABEL: "statements" }) }
+        // Statements are terminated by FullStop, so newlines are just layout here.
+        // Allowing arbitrary runs of them permits blank lines, full-line comments
+        // (which leave a NewLine on either side once skipped) and a trailing newline.
+        this.MANY(() => {
+            this.OR([
+                { ALT: () => this.CONSUME(NewLine) },
+                { ALT: () => this.SUBRULE(this.statement, { LABEL: "statements" }) }
+            ])
         })
     })
 }

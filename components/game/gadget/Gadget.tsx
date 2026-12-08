@@ -3,7 +3,7 @@
 import { useLayoutEffect, useState } from 'react'
 import { Cell } from './Cell'
 import { CellPosition, isInputPosition, isOutputPosition, OUTPUT_POSITION } from '../../../lib/game/CellPosition'
-import { ConnectionSvg, ConnectionSvgProps, ConnectionDrawingData } from './ConnectionSvg'
+import { ConnectionSvg, ConnectionSvgProps, ConnectionDrawingData, countInputLanes, extraColumnGapForLanes } from './ConnectionSvg'
 import { InternalConnection, makeConnections } from '../../../lib/game/GadgetInternalConnections'
 import { twJoin } from 'tailwind-merge'
 import { calculateHolePosition } from '../../../lib/game/calculateHolePosition'
@@ -59,6 +59,7 @@ function GadgetOutputNode(props: GadgetProps & HandleDoubleClickProps) {
 
 export function Gadget(props: GadgetProps & HandleDoubleClickProps) {
     const [connectionState, setConnectionState] = useState<ConnectionSvgProps>({ connections: [] })
+    const [extraGap, setExtraGap] = useState(0)
 
     useLayoutEffect(() => {
         function calculateInternalConnectionDrawingData(internalConnection: InternalConnection):
@@ -80,12 +81,16 @@ export function Gadget(props: GadgetProps & HandleDoubleClickProps) {
         const connections = makeConnections(props.relations);
         const drawingData = connections.map(calculateInternalConnectionDrawingData)
         setConnectionState({ connections: drawingData })
+        // Lane assignment depends only on vertical hole order, so widening
+        // the gap does not change it; the effect re-runs once to re-measure.
+        setExtraGap(extraColumnGapForLanes(countInputLanes(drawingData)))
 
-    }, [props.relations, props.id])
+    }, [props.relations, props.id, extraGap])
 
     return <div className="text-center relative">
         {/* <span style={{ color: "grey" }}>{props.id}</span> */}
-        <div className={twJoin("flex", hasInputNode(props.relations) && "space-x-8")} id={props.id}>
+        <div className={twJoin("flex", hasInputNode(props.relations) && "space-x-8")} id={props.id}
+            style={extraGap > 0 ? { columnGap: extraGap } : undefined}>
             <div className="flex flex-col items-start">
                 <GadgetInputNodes {...props} />
             </div>

@@ -15,6 +15,11 @@ const LAYOUT = {
     const channelPositions = [0.46, 0.38, 0.31, 0.26, 0.22, 0.19];
     return channelPositions[Math.min(rank, channelPositions.length - 1)];
   },
+  // Above this many input-side lanes, lanes are spaced evenly and the
+  // gap between input and output column grows to make room for them.
+  adaptiveLaneThreshold: 4,
+  adaptiveLaneSpacing: 6,
+  adaptiveInnermostLaneOffset: 11,
   rankToColour: (rank: number) => (
     // Red, blue and yellow tinges
     ['#5a2727ff', '#2e2e6dff', '#61612aff'][rank % 3]
@@ -36,6 +41,25 @@ export interface ConnectionSvgProps {
 
 interface IntraConnection extends ConnectionDrawingData {
     rank: number | "equality";
+    laneCount?: number;
+}
+
+function usesAdaptiveLanes(laneCount: number): boolean {
+    return laneCount >= LAYOUT.adaptiveLaneThreshold;
+}
+
+function adaptiveLaneOffset(rank: number, laneCount: number): number {
+    // Rank 0 (longest spans) is outermost, as with the fixed table.
+    return LAYOUT.adaptiveInnermostLaneOffset
+        + (laneCount - 1 - rank) * LAYOUT.adaptiveLaneSpacing;
+}
+
+/// Extra horizontal space (px) needed between the input and output column
+/// of a gadget so that its input-side lanes fit without crowding.
+export function extraColumnGapForLanes(laneCount: number): number {
+    if (!usesAdaptiveLanes(laneCount)) return 0;
+    const fixedOutermost = LAYOUT.rankToOffsetPercent(0) * LAYOUT.interColumnDistance;
+    return Math.max(0, Math.ceil(adaptiveLaneOffset(0, laneCount) - fixedOutermost));
 }
 
 type Connection = ConnectionDrawingData | IntraConnection;
@@ -47,7 +71,10 @@ function createIntraColumnPath(connection: IntraConnection): string {
 
     const crossingOffset = connection.fromInput ? 
         LAYOUT.interColumnDistance : LAYOUT.intraOutputOffset;
-    const rankOffset = LAYOUT.rankToOffsetPercent(connection.rank) * crossingOffset;
+    const laneCount = connection.laneCount ?? 0;
+    const rankOffset = connection.fromInput && usesAdaptiveLanes(laneCount)
+        ? adaptiveLaneOffset(connection.rank, laneCount)
+        : LAYOUT.rankToOffsetPercent(connection.rank) * crossingOffset;
     
     const startPoint = addOffsetX(connection.start, holeRadius);
     const endPoint = addOffsetX(connection.end, holeRadius);
@@ -136,6 +163,7 @@ function assignRanksToIntraConnections(connections: ConnectionDrawingData[]): Co
     const augmentedConnections: Connection[] = [];
     
     for (const intra of [intraConnectionsLeft, intraConnectionsRight]) {
+        const ranked: IntraConnection[] = [];
         const yPositionLookup = createYPositionLookup(intra);
         const rankAllocator = new RankAllocator();
         
@@ -153,8 +181,10 @@ function assignRanksToIntraConnections(connections: ConnectionDrawingData[]): Co
             const rank = rankAllocator.allocate(
                 item.startOrder, item.endOrder, minRank
             );
-            augmentedConnections.push({...item.conn, rank});
+            ranked.push({...item.conn, rank});
         }
+        const laneCount = Math.max(0, ...ranked.map(c => (c.rank as number) + 1));
+        augmentedConnections.push(...ranked.map(c => ({...c, laneCount})));
     }
 
 
@@ -162,6 +192,15 @@ function assignRanksToIntraConnections(connections: ConnectionDrawingData[]): Co
     augmentedConnections.push(...equalityLoops.map(c => ({...c, rank: "equality"})));
     
     return augmentedConnections;
+}
+
+/// Number of lanes used by connections between holes of input cells.
+export function countInputLanes(connections: ConnectionDrawingData[]): number {
+    const lanes = assignRanksToIntraConnections(connections)
+        .filter((c): c is IntraConnection => "rank" in c && c.rank !== "equality"
+            && c.fromInput && !c.toOutput)
+        .map(c => c.laneCount ?? 0);
+    return Math.max(0, ...lanes);
 }
 
 export function ConnectionPath(props: Connection, index: number): React.JSX.Element {
